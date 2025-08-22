@@ -1,17 +1,42 @@
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
+const Restaurant = require('../models/Restaurant');
 const authMiddleware = require('../middlewares/authMiddleware');
 
-// Get user profile
+// Get user profile (current user)
 router.get('/profile', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.id)
       .populate('followers following tasteBuddies', 'name profilePicture')
       .populate('favoriteRestaurants', 'name cuisine rating');
-    res.json(user);
+    res.json({ user });
   } catch (error) {
     res.status(500).json({ message: 'Error fetching profile', error });
+  }
+});
+
+// Search users by name/email (for starting chats)
+router.get('/search', authMiddleware, async (req, res) => {
+  try {
+    const { q } = req.query;
+    const currentUserId = req.user?.id;
+    console.log('[Users/Search] query=', q, 'by user=', currentUserId);
+    if (!q || !q.trim()) return res.json([]);
+    const regex = new RegExp(q.trim(), 'i');
+    const users = await User.find({
+      _id: { $ne: currentUserId },
+      $or: [
+        { name: regex },
+        { email: regex },
+      ],
+    }).select('name profilePicture userType isInfluencer');
+
+    console.log('[Users/Search] found=', users.length);
+    res.json(users);
+  } catch (error) {
+    console.error('[Users/Search] error:', error?.message, error?.stack);
+    res.status(500).json({ message: 'Error searching users', error: error?.message });
   }
 });
 
@@ -20,13 +45,13 @@ router.put('/profile', authMiddleware, async (req, res) => {
   try {
     const updates = req.body;
     const user = await User.findByIdAndUpdate(req.user.id, updates, { new: true });
-    res.json(user);
+    res.json({ user });
   } catch (error) {
     res.status(500).json({ message: 'Error updating profile', error });
   }
 });
 
-// Follow/Unfollow user
+// Follow/Unfollow user (existing path)
 router.post('/follow/:userId', authMiddleware, async (req, res) => {
   try {
     const { userId } = req.params;
@@ -47,6 +72,38 @@ router.post('/follow/:userId', authMiddleware, async (req, res) => {
       targetUser.followers.pull(currentUserId);
     } else {
       // Follow
+      user.following.push(userId);
+      targetUser.followers.push(currentUserId);
+    }
+
+    await user.save();
+    await targetUser.save();
+
+    res.json({ message: isFollowing ? 'Unfollowed' : 'Followed', isFollowing: !isFollowing });
+  } catch (error) {
+    res.status(500).json({ message: 'Error following/unfollowing user', error });
+  }
+});
+
+// Follow/Unfollow user (frontend-expected path: /:id/follow)
+router.post('/:userId/follow', authMiddleware, async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const currentUserId = req.user.id;
+
+    const user = await User.findById(currentUserId);
+    const targetUser = await User.findById(userId);
+
+    if (!targetUser) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const isFollowing = user.following.includes(userId);
+
+    if (isFollowing) {
+      user.following.pull(userId);
+      targetUser.followers.pull(currentUserId);
+    } else {
       user.following.push(userId);
       targetUser.followers.push(currentUserId);
     }
@@ -297,6 +354,46 @@ router.get('/suggestions', authMiddleware, async (req, res) => {
     res.json({ suggestions });
   } catch (error) {
     res.status(500).json({ message: 'Error fetching suggestions', error });
+  }
+});
+
+// List restaurants (frontend uses /api/users/restaurants)
+router.get('/restaurants', async (req, res) => {
+  try {
+    const { cuisine, location, priceRange, rating } = req.query;
+    const query = {};
+    if (cuisine) query.cuisine = { $in: cuisine.split(',') };
+    if (location) query['address.city'] = new RegExp(location, 'i');
+    if (priceRange) query.priceRange = priceRange;
+    if (rating) query.rating = { $gte: parseFloat(rating) };
+
+    const restaurants = await Restaurant.find(query)
+      .select('name profilePicture cuisine rating address')
+      .sort({ rating: -1 });
+    res.json({ restaurants });
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching restaurants', error });
+  }
+});
+
+// Get user by ID (frontend-expected)
+router.get('/:id', authMiddleware, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    // If id is not a valid ObjectId, this route should not handle it
+    const mongoose = require('mongoose');
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    const user = await User.findById(id)
+      .select('-password')
+      .populate('followers following', 'name profilePicture');
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    res.json({ user });
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching user', error });
   }
 });
 

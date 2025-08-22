@@ -10,6 +10,7 @@ require('dotenv').config();
 // Import models
 const User = require('./models/User');
 const Post = require('./models/Post');
+const Chat = require('./models/Chat');
 
 const app = express();
 const server = http.createServer(app);
@@ -19,6 +20,8 @@ const io = socketIo(server, {
     methods: ["GET", "POST"]
   }
 });
+// Make io accessible in route handlers
+app.set('io', io);
 
 // Middleware to handle authentication via JWT
 const authMiddleware = (req, res, next) => {
@@ -89,26 +92,55 @@ io.on('connection', (socket) => {
     socket.join(chatId);
   });
 
+  // Legacy event: keep handling 'send-message' which persists and emits 'new-message'
   socket.on('send-message', async (data) => {
     try {
       const chat = await Chat.findById(data.chatId);
+      if (!chat) return;
       const newMessage = {
         sender: data.senderId,
         content: data.content,
         messageType: data.messageType || 'text'
       };
-      
+
       chat.messages.push(newMessage);
       chat.lastMessage = {
         content: data.content,
         sender: data.senderId,
         timestamp: new Date()
       };
-      
+
       await chat.save();
-      io.to(data.chatId).emit('new-message', newMessage);
+      // Retrieve the saved message with generated _id and timestamps, and populate sender
+      const savedChat = await Chat.findById(data.chatId).populate('messages.sender', 'name profilePicture');
+      const savedMessage = savedChat.messages[savedChat.messages.length - 1];
+      const payload = {
+        _id: savedMessage._id,
+        sender: savedMessage.sender,
+        content: savedMessage.content,
+        messageType: savedMessage.messageType,
+        createdAt: savedMessage.createdAt,
+        updatedAt: savedMessage.updatedAt,
+        conversation: data.chatId,
+      };
+      io.to(data.chatId).emit('new-message', payload);
+      // Also emit camelCase for clients listening to newMessage
+      io.to(data.chatId).emit('newMessage', payload);
     } catch (error) {
       console.error('Error sending message:', error);
+    }
+  });
+
+  // New event to align with frontend: just relay already-saved message payload
+  socket.on('sendMessage', (message) => {
+    try {
+      const roomId = message.conversation || message.chatId;
+      if (!roomId) return;
+      // Emit both styles for compatibility
+      io.to(roomId).emit('newMessage', message);
+      io.to(roomId).emit('new-message', message);
+    } catch (error) {
+      console.error('Error relaying message:', error);
     }
   });
 

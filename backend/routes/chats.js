@@ -55,13 +55,13 @@ router.get('/:chatId/messages', authMiddleware, async (req, res) => {
       .populate('messages.sender', 'name profilePicture')
       .populate('messages.recipe', 'title images');
 
-    if (!chat || !chat.participants.includes(req.user.id)) {
+    const isParticipant = chat && chat.participants.some(p => p.toString() === req.user.id);
+    if (!chat || !isParticipant) {
       return res.status(403).json({ message: 'Access denied' });
     }
 
     const messages = chat.messages
-      .slice(-(page * limit))
-      .reverse();
+      .slice(-(page * limit));
 
     res.json(messages);
   } catch (error) {
@@ -75,7 +75,8 @@ router.post('/:chatId/messages/:messageId/react', authMiddleware, async (req, re
     const { emoji } = req.body;
     const chat = await Chat.findById(req.params.chatId);
     
-    if (!chat || !chat.participants.includes(req.user.id)) {
+    const isParticipant = chat && chat.participants.some(p => p.toString() === req.user.id);
+    if (!chat || !isParticipant) {
       return res.status(403).json({ message: 'Access denied' });
     }
 
@@ -99,6 +100,94 @@ router.post('/:chatId/messages/:messageId/react', authMiddleware, async (req, re
     res.json({ message: 'Reaction added' });
   } catch (error) {
     res.status(500).json({ message: 'Error adding reaction', error });
+  }
+});
+
+// Send a message via REST
+router.post('/:chatId/messages', authMiddleware, async (req, res) => {
+  try {
+    const { content, messageType = 'text' } = req.body;
+    if (!content || !content.trim()) {
+      return res.status(400).json({ message: 'Content is required' });
+    }
+
+    const chat = await Chat.findById(req.params.chatId);
+    const isParticipant = chat && chat.participants.some(p => p.toString() === req.user.id);
+    if (!chat || !isParticipant) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const newMessage = {
+      sender: req.user.id,
+      content: content.trim(),
+      messageType,
+    };
+
+    chat.messages.push(newMessage);
+    chat.lastMessage = {
+      content: newMessage.content,
+      sender: req.user.id,
+      timestamp: new Date(),
+    };
+
+    await chat.save();
+
+    // Retrieve populated saved message
+    const savedChat = await Chat.findById(req.params.chatId)
+      .populate('messages.sender', 'name profilePicture');
+    const savedMessage = savedChat.messages[savedChat.messages.length - 1];
+
+    const payload = {
+      _id: savedMessage._id,
+      sender: savedMessage.sender,
+      content: savedMessage.content,
+      messageType: savedMessage.messageType,
+      createdAt: savedMessage.createdAt,
+      updatedAt: savedMessage.updatedAt,
+      conversation: req.params.chatId,
+    };
+
+    // Emit socket events if io is available
+    const io = req.app.get('io');
+    if (io) {
+      io.to(req.params.chatId).emit('new-message', payload);
+      io.to(req.params.chatId).emit('newMessage', payload);
+    }
+
+    res.status(201).json(payload);
+  } catch (error) {
+    res.status(500).json({ message: 'Error sending message', error });
+  }
+});
+
+// Mark messages as read
+router.put('/:chatId/read', authMiddleware, async (req, res) => {
+  try {
+    const chat = await Chat.findById(req.params.chatId);
+    const isParticipant = chat && chat.participants.some(p => p.toString() === req.user.id);
+    if (!chat || !isParticipant) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+
+    const now = new Date();
+    chat.messages.forEach(msg => {
+      const already = msg.readBy?.some(r => r.user?.toString() === req.user.id);
+      if (!already) {
+        msg.readBy = msg.readBy || [];
+        msg.readBy.push({ user: req.user.id, readAt: now });
+      }
+    });
+
+    await chat.save();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(req.params.chatId).emit('messageRead', { conversationId: req.params.chatId, userId: req.user.id });
+    }
+
+    res.json({ message: 'Marked as read' });
+  } catch (error) {
+    res.status(500).json({ message: 'Error marking as read', error });
   }
 });
 

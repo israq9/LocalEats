@@ -16,7 +16,7 @@ router.get('/', async (req, res) => {
       .populate('createdBy', 'name profilePicture')
       .sort({ createdAt: -1 });
 
-    res.json(contests);
+    res.json({ contests });
   } catch (error) {
     res.status(500).json({ message: 'Error fetching contests', error });
   }
@@ -54,6 +54,67 @@ router.post('/:id/submit', authMiddleware, async (req, res) => {
     res.json({ message: 'Entry submitted successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Error submitting entry', error });
+  }
+});
+
+// Frontend-expected: submit entry via /submit-entry with contestId in body
+router.post('/submit-entry', authMiddleware, async (req, res) => {
+  try {
+    const { contestId, images = [], title, description } = req.body;
+    const contest = await Contest.findById(contestId);
+
+    if (!contest) {
+      return res.status(404).json({ message: 'Contest not found' });
+    }
+
+    if (contest.status !== 'active') {
+      return res.status(400).json({ message: 'Contest is not active' });
+    }
+
+    const existingEntry = contest.entries.find(
+      entry => entry.user.toString() === req.user.id
+    );
+    if (existingEntry) {
+      return res.status(400).json({ message: 'Already submitted to this contest' });
+    }
+
+    contest.entries.push({
+      user: req.user.id,
+      content: { photos: images, title, description }
+    });
+
+    await contest.save();
+    res.json({ message: 'Entry submitted successfully' });
+  } catch (error) {
+    res.status(500).json({ message: 'Error submitting entry', error });
+  }
+});
+
+// Frontend-expected: list my entries
+router.get('/my-entries', authMiddleware, async (req, res) => {
+  try {
+    const contests = await Contest.find({ 'entries.user': req.user.id });
+    const entries = [];
+    contests.forEach(contest => {
+      contest.entries.forEach(entry => {
+        if (entry.user.toString() === req.user.id) {
+          entries.push({
+            _id: entry._id,
+            contestId: contest._id,
+            title: entry.content?.title,
+            description: entry.content?.description,
+            images: entry.content?.photos || [],
+            votes: entry.voteCount || 0,
+            status: entry.status || contest.status,
+            submittedAt: entry.submittedAt || entry.createdAt || contest.createdAt
+          });
+        }
+      });
+    });
+
+    res.json({ entries });
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching my entries', error });
   }
 });
 

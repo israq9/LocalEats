@@ -4,6 +4,56 @@ const Restaurant = require('../models/Restaurant');
 const User = require('../models/User');
 const authMiddleware = require('../middlewares/authMiddleware');
 
+// Helper middleware to ensure user is a restaurant
+const requireRestaurant = (req, res, next) => {
+  if (req.user?.userType !== 'restaurant') {
+    return res.status(403).json({ message: 'Restaurant role required' });
+  }
+  next();
+};
+
+// Get current user's restaurant (owner)
+router.get('/owner/me', authMiddleware, requireRestaurant, async (req, res) => {
+  try {
+    const restaurant = await Restaurant.findOne({ owner: req.user.id });
+    if (!restaurant) {
+      return res.json({ restaurant: null });
+    }
+    res.json({ restaurant });
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching restaurant', error });
+  }
+});
+
+// Get current owner's restaurant menu
+router.get('/owner/me/menu', authMiddleware, requireRestaurant, async (req, res) => {
+  try {
+    const restaurant = await Restaurant.findOne({ owner: req.user.id }).select('menu');
+    if (!restaurant) {
+      return res.status(404).json({ message: 'Restaurant not found for owner' });
+    }
+    res.json({ menu: restaurant.menu || [] });
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching menu', error });
+  }
+});
+
+// Update current user's restaurant menu
+router.put('/owner/me/menu', authMiddleware, requireRestaurant, async (req, res) => {
+  try {
+    const { menu } = req.body;
+    let restaurant = await Restaurant.findOne({ owner: req.user.id });
+    if (!restaurant) {
+      return res.status(404).json({ message: 'Restaurant not found for owner' });
+    }
+    restaurant.menu = Array.isArray(menu) ? menu : [];
+    await restaurant.save();
+    res.json({ message: 'Menu updated', restaurant });
+  } catch (error) {
+    res.status(500).json({ message: 'Error updating menu', error });
+  }
+});
+
 // Get all restaurants with filtering
 router.get('/', async (req, res) => {
   try {

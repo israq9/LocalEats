@@ -94,12 +94,50 @@ const Recipes = () => {
 
   const createRecipe = async () => {
     try {
-      const response = await axios.post('http://localhost:5001/api/recipes', recipeForm);
+      // Client-side validation and normalization
+      const ingredients = (recipeForm.ingredients || [])
+        .filter(i => (i?.name || '').trim() && (i?.quantity || '').trim())
+        .map(i => ({ name: i.name.trim(), quantity: String(i.quantity).trim(), unit: (i.unit || '').trim() }));
+
+      const instructions = (recipeForm.instructions || [])
+        .map(s => (typeof s === 'string' ? s : ''))
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      if (!recipeForm.title.trim()) {
+        alert('Please enter a recipe title.');
+        return;
+      }
+      if (ingredients.length === 0) {
+        alert('Please add at least one ingredient with name and quantity.');
+        return;
+      }
+      if (instructions.length === 0) {
+        alert('Please add at least one instruction step.');
+        return;
+      }
+
+      const payload = {
+        title: recipeForm.title.trim(),
+        description: recipeForm.description?.trim() || '',
+        ingredients,
+        instructions,
+        cookingTime: recipeForm.cookingTime ? Number(recipeForm.cookingTime) : undefined,
+        servings: recipeForm.servings ? Number(recipeForm.servings) : undefined,
+        difficulty: recipeForm.difficulty,
+        category: recipeForm.category,
+        tags: recipeForm.tags,
+        images: recipeForm.images,
+      };
+
+      const response = await axios.post('http://localhost:5001/api/recipes', payload);
       setMyRecipes([response.data.recipe, ...myRecipes]);
       setCreateDialog(false);
       resetForm();
     } catch (error) {
+      const msg = error.response?.data?.message || 'Error creating recipe';
       console.error('Error creating recipe:', error);
+      alert(msg);
     }
   };
 
@@ -571,7 +609,12 @@ const Recipes = () => {
           <Button
             onClick={createRecipe}
             variant="contained"
-            disabled={!recipeForm.title || !recipeForm.description}
+            disabled={
+              !recipeForm.title?.trim() ||
+              !recipeForm.description?.trim() ||
+              !(recipeForm.ingredients || []).some(i => (i?.name || '').trim() && (i?.quantity || '').trim()) ||
+              !(recipeForm.instructions || []).some(s => (typeof s === 'string' ? s : '').trim())
+            }
           >
             Share Recipe
           </Button>

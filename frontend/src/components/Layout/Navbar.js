@@ -39,9 +39,11 @@ const Navbar = () => {
   const location = useLocation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-  const { user, logout, isAuthenticated, isAdmin } = useAuth();
+  const { user, logout, isAuthenticated, isAdmin, isRestaurant } = useAuth();
   
   const [anchorEl, setAnchorEl] = useState(null);
+  const [notifAnchorEl, setNotifAnchorEl] = useState(null);
+  const [notifications] = useState([]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   const handleProfileMenuOpen = (event) => {
@@ -58,6 +60,14 @@ const Navbar = () => {
     navigate('/');
   };
 
+  const handleNotifOpen = (event) => {
+    setNotifAnchorEl(event.currentTarget);
+  };
+
+  const handleNotifClose = () => {
+    setNotifAnchorEl(null);
+  };
+
   const menuItems = [
     { text: 'Home', icon: <Home />, path: '/' },
     { text: 'Feed', icon: <Home />, path: '/feed', auth: true },
@@ -66,7 +76,12 @@ const Navbar = () => {
     { text: 'Challenges', icon: <EmojiEvents />, path: '/challenges', auth: true },
     { text: 'Contests', icon: <EmojiEvents />, path: '/contests', auth: true },
     { text: 'Chat', icon: <Chat />, path: '/chat', auth: true },
-    { text: 'Taste Buddies', icon: <People />, path: '/taste-buddies', auth: true },
+    // Menu available for all authenticated users. Restaurants will manage; others view-only.
+    { text: 'Menu', icon: <MenuBook />, path: '/menu', auth: true },
+    { text: 'Memories', icon: <Event />, path: '/memories', auth: true },
+    { text: 'Allergies', icon: <Search />, path: '/allergies', auth: true },
+    // Taste Buddies only for non-restaurant users
+    ...(!isRestaurant ? [{ text: 'Taste Buddies', icon: <People />, path: '/taste-buddies', auth: true }] : []),
     { text: 'Recipes', icon: <MenuBook />, path: '/recipes', auth: true },
   ];
 
@@ -159,8 +174,8 @@ const Navbar = () => {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             {isAuthenticated ? (
               <>
-                <IconButton color="inherit">
-                  <Badge badgeContent={4} color="error">
+                <IconButton color="inherit" onClick={handleNotifOpen} aria-label="notifications" aria-controls={Boolean(notifAnchorEl) ? 'notif-menu' : undefined} aria-haspopup="true" aria-expanded={Boolean(notifAnchorEl) ? 'true' : undefined}>
+                  <Badge badgeContent={notifications.length} color="error" max={99} invisible={notifications.length === 0}>
                     <Notifications />
                   </Badge>
                 </IconButton>
@@ -216,6 +231,29 @@ const Navbar = () => {
         <MenuItem onClick={handleLogout}>
           Logout
         </MenuItem>
+      </Menu>
+
+      <Menu
+        anchorEl={notifAnchorEl}
+        id="notif-menu"
+        open={Boolean(notifAnchorEl)}
+        onClose={handleNotifClose}
+        anchorOrigin={{
+          vertical: 'bottom',
+          horizontal: 'right',
+        }}
+        transformOrigin={{
+          vertical: 'top',
+          horizontal: 'right',
+        }}
+      >
+        {notifications.length === 0 ? (
+          <MenuItem disabled>No new notifications</MenuItem>
+        ) : (
+          notifications.slice(0, 10).map((n, idx) => (
+            <MenuItem key={idx} onClick={handleNotifClose}>{n.text || 'Notification'}</MenuItem>
+          ))
+        )}
       </Menu>
     </>
   );

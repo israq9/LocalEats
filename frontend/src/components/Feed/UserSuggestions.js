@@ -65,6 +65,7 @@ const UserSuggestions = () => {
               </Avatar>
             </ListItemAvatar>
             <ListItemText
+              disableTypography
               primary={
                 <Box display="flex" alignItems="center" gap={0.5}>
                   <Typography variant="body2" fontWeight="medium">

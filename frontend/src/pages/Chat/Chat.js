@@ -37,19 +37,25 @@ const Chat = () => {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
-    fetchConversations();
-  }, []);
+    if (user?._id) {
+      fetchConversations();
+    }
+  }, [user?._id]);
 
   useEffect(() => {
     if (socket) {
       socket.on('newMessage', handleNewMessage);
+      socket.on('new-message', handleNewMessage);
       socket.on('messageRead', handleMessageRead);
       
       return () => {
         socket.off('newMessage');
+        socket.off('new-message');
         socket.off('messageRead');
       };
     }
@@ -59,10 +65,39 @@ const Chat = () => {
     scrollToBottom();
   }, [messages]);
 
+  // Debounced user search for starting new chats
+  useEffect(() => {
+    let timeout;
+    const run = async () => {
+      if (!user?._id) return; // wait until authenticated
+      if (!searchTerm || searchTerm.trim().length < 2) {
+        setSearchResults([]);
+        return;
+      }
+      try {
+        setSearching(true);
+        const res = await axios.get(`http://localhost:5001/api/users/search?q=${encodeURIComponent(searchTerm.trim())}`);
+        setSearchResults(res.data || []);
+      } catch (e) {
+        if (e.response) {
+          console.error('User search failed:', e.response.status, e.response.data);
+        } else {
+          console.error('User search failed:', e.message || e);
+        }
+        setSearchResults([]);
+      } finally {
+        setSearching(false);
+      }
+    };
+    timeout = setTimeout(run, 300);
+    return () => clearTimeout(timeout);
+  }, [searchTerm, user?._id]);
+
   const fetchConversations = async () => {
     try {
-      const response = await axios.get('http://localhost:5001/api/chat/conversations');
-      setConversations(response.data.conversations);
+      // Backend returns an array of chats at /api/chats
+      const response = await axios.get('http://localhost:5001/api/chats');
+      setConversations(response.data);
     } catch (error) {
       console.error('Error fetching conversations:', error);
     }
@@ -70,26 +105,30 @@ const Chat = () => {
 
   const fetchMessages = async (conversationId) => {
     try {
-      const response = await axios.get(`http://localhost:5001/api/chat/conversations/${conversationId}/messages`);
-      setMessages(response.data.messages);
-      
-      // Mark messages as read
-      await axios.put(`http://localhost:5001/api/chat/conversations/${conversationId}/read`);
+      // Backend returns an array of messages at /api/chats/:chatId/messages
+      const response = await axios.get(`http://localhost:5001/api/chats/${conversationId}/messages`);
+      setMessages(response.data);
+      // Mark as read
+      await axios.put(`http://localhost:5001/api/chats/${conversationId}/read`);
     } catch (error) {
       console.error('Error fetching messages:', error);
     }
   };
 
   const handleNewMessage = (message) => {
-    if (activeConversation && message.conversation === activeConversation._id) {
-      setMessages(prev => [...prev, message]);
+    const normalized = {
+      ...message,
+      sender: message?.sender && typeof message.sender === 'object' ? message.sender : { _id: message.sender },
+    };
+    if (activeConversation && (normalized.conversation === activeConversation._id || normalized.chatId === activeConversation._id)) {
+      setMessages(prev => [...prev, normalized]);
     }
     
     // Update conversation list
     setConversations(prev => 
       prev.map(conv => 
-        conv._id === message.conversation
-          ? { ...conv, lastMessage: message, unreadCount: conv.unreadCount + 1 }
+        conv._id === (normalized.conversation || normalized.chatId)
+          ? { ...conv, lastMessage: normalized, unreadCount: (conv.unreadCount || 0) + 1 }
           : conv
       )
     );
@@ -109,20 +148,13 @@ const Chat = () => {
     if (!newMessage.trim() || !activeConversation) return;
 
     try {
-      const messageData = {
-        conversationId: activeConversation._id,
-        content: newMessage.trim(),
-      };
-
-      const response = await axios.post('http://localhost:5001/api/chat/messages', messageData);
-      
-      setMessages(prev => [...prev, response.data.message]);
+      const content = newMessage.trim();
+      const response = await axios.post(`http://localhost:5001/api/chats/${activeConversation._id}/messages`, {
+        content,
+      });
+      const saved = response.data;
+      setMessages(prev => [...prev, saved]);
       setNewMessage('');
-      
-      // Emit socket event
-      if (socket) {
-        socket.emit('sendMessage', response.data.message);
-      }
     } catch (error) {
       console.error('Error sending message:', error);
     }
@@ -144,18 +176,48 @@ const Chat = () => {
   };
 
   const getOtherParticipant = (conversation) => {
-    return conversation.participants.find(p => p._id !== user._id);
+    if (!conversation?.participants) return undefined;
+    // Participants may be objects or ids; normalize to id string
+    return conversation.participants.find(p => (
+      (typeof p === 'object' ? p._id : p) !== user._id
+    ));
+  };
+
+  const getConversationTitle = (conversation) => {
+    if (!conversation) return '';
+    if (conversation.chatType === 'group' && conversation.chatName) return conversation.chatName;
+    if (conversation.chatType === 'restaurant' && conversation.restaurant?.name) return conversation.restaurant.name;
+    const other = getOtherParticipant(conversation);
+    if (!other) return '';
+    return typeof other === 'object' ? (other.name || '') : '';
+  };
+
+  const getConversationAvatar = (conversation) => {
+    if (!conversation) return { src: undefined, text: '' };
+    if (conversation.chatType === 'group') {
+      return { src: conversation.chatImage, text: conversation.chatName?.charAt(0) || 'G' };
+    }
+    if (conversation.chatType === 'restaurant') {
+      return { src: undefined, text: conversation.restaurant?.name?.charAt(0) || 'R' };
+    }
+    const other = getOtherParticipant(conversation);
+    if (other && typeof other === 'object') {
+      return { src: other.profilePicture, text: (other.name || '').charAt(0) };
+    }
+    return { src: undefined, text: '' };
   };
 
   const filteredConversations = conversations.filter(conv => {
-    const otherParticipant = getOtherParticipant(conv);
-    return otherParticipant?.name.toLowerCase().includes(searchTerm.toLowerCase());
+    const title = getConversationTitle(conv);
+    return title.toLowerCase().includes(searchTerm.toLowerCase());
   });
 
   const ConversationItem = ({ conversation }) => {
     const otherParticipant = getOtherParticipant(conversation);
-    const isOnline = isUserOnline(otherParticipant?._id);
+    const isOnline = conversation.chatType === 'direct' && isUserOnline(typeof otherParticipant === 'object' ? otherParticipant?._id : otherParticipant);
     const isActive = activeConversation?._id === conversation._id;
+    const title = getConversationTitle(conversation);
+    const avatar = getConversationAvatar(conversation);
 
     return (
       <ListItem
@@ -164,6 +226,10 @@ const Chat = () => {
         onClick={() => {
           setActiveConversation(conversation);
           fetchMessages(conversation._id);
+          // Join socket room for this chat
+          if (socket) {
+            socket.emit('join-chat', conversation._id);
+          }
         }}
         sx={{
           borderRadius: 1,
@@ -186,8 +252,8 @@ const Chat = () => {
               ) : null
             }
           >
-            <Avatar src={otherParticipant?.profilePicture}>
-              {otherParticipant?.name?.charAt(0)}
+            <Avatar src={avatar.src}>
+              {avatar.text}
             </Avatar>
           </Badge>
         </ListItemAvatar>
@@ -195,7 +261,7 @@ const Chat = () => {
           primary={
             <Box display="flex" alignItems="center" gap={1}>
               <Typography variant="body1" fontWeight={isActive ? 'bold' : 'medium'}>
-                {otherParticipant?.name}
+                {title}
               </Typography>
               {otherParticipant?.isInfluencer && (
                 <Verified fontSize="small" color="primary" />
@@ -222,7 +288,7 @@ const Chat = () => {
               <Box display="flex" alignItems="center" gap={1}>
                 {conversation.lastMessage && (
                   <Typography variant="caption" color="text.secondary">
-                    {formatDistanceToNow(new Date(conversation.lastMessage.createdAt), { addSuffix: true })}
+                    {formatDistanceToNow(new Date(conversation.lastMessage.timestamp || conversation.lastMessage.createdAt || Date.now()), { addSuffix: true })}
                   </Typography>
                 )}
                 {conversation.unreadCount > 0 && (
@@ -241,8 +307,70 @@ const Chat = () => {
     );
   };
 
+  const SearchResultItem = ({ person }) => {
+    const isOnline = isUserOnline(person._id);
+    const existing = conversations.find(c => c.chatType !== 'group' && c.participants?.some(p => (typeof p === 'object' ? p._id : p) === person._id));
+
+    const startDirectChat = async () => {
+      try {
+        if (existing) {
+          setActiveConversation(existing);
+          fetchMessages(existing._id);
+          if (socket) socket.emit('join-chat', existing._id);
+          return;
+        }
+        const resp = await axios.post('http://localhost:5001/api/chats', {
+          participants: [person._id],
+          chatType: 'direct',
+        });
+        const chat = resp.data;
+        setConversations(prev => [chat, ...prev]);
+        setActiveConversation(chat);
+        fetchMessages(chat._id);
+        if (socket) socket.emit('join-chat', chat._id);
+      } catch (err) {
+        console.error('Failed to start chat:', err);
+      }
+    };
+
+    return (
+      <ListItem
+        button
+        onClick={startDirectChat}
+        sx={{ borderRadius: 1, mb: 0.5 }}
+      >
+        <ListItemAvatar>
+          <Badge
+            overlap="circular"
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            badgeContent={
+              isOnline ? (
+                <Circle sx={{ color: 'success.main', fontSize: 12 }} />
+              ) : null
+            }
+          >
+            <Avatar src={person.profilePicture}>
+              {person.name?.charAt(0)}
+            </Avatar>
+          </Badge>
+        </ListItemAvatar>
+        <ListItemText
+          primary={
+            <Box display="flex" alignItems="center" gap={1}>
+              <Typography variant="body1">{person.name}</Typography>
+              {person.isInfluencer && <Verified fontSize="small" color="primary" />}
+              {person.userType === 'restaurant' && <Restaurant fontSize="small" color="secondary" />}
+            </Box>
+          }
+          secondary={existing ? 'Open conversation' : 'Start new chat'}
+        />
+      </ListItem>
+    );
+  };
+
   const MessageBubble = ({ message }) => {
-    const isOwnMessage = message.sender._id === user._id;
+    const senderId = message?.sender && typeof message.sender === 'object' ? message.sender._id : message.sender;
+    const isOwnMessage = senderId === user._id;
     
     return (
       <Box
@@ -313,12 +441,30 @@ const Chat = () => {
                   <ConversationItem key={conversation._id} conversation={conversation} />
                 ))}
               </List>
-              {filteredConversations.length === 0 && (
-                <Box sx={{ p: 4, textAlign: 'center' }}>
-                  <Typography variant="body2" color="text.secondary">
-                    No conversations found
-                  </Typography>
-                </Box>
+              {searchTerm && (
+                <>
+                  <Divider />
+                  <Box sx={{ px: 2, py: 1 }}>
+                    <Typography variant="overline" color="text.secondary">
+                      People
+                    </Typography>
+                  </Box>
+                  <List sx={{ p: 1, pt: 0 }}>
+                    {searching && (
+                      <Box sx={{ px: 2, py: 1 }}>
+                        <Typography variant="body2" color="text.secondary">Searching…</Typography>
+                      </Box>
+                    )}
+                    {!searching && searchResults.map(p => (
+                      <SearchResultItem key={p._id} person={p} />
+                    ))}
+                    {!searching && searchResults.length === 0 && searchTerm.trim().length >= 2 && (
+                      <Box sx={{ px: 2, py: 1 }}>
+                        <Typography variant="body2" color="text.secondary">No people found</Typography>
+                      </Box>
+                    )}
+                  </List>
+                </>
               )}
             </Box>
           </Paper>

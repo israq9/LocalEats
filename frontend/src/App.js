@@ -17,6 +17,9 @@ import Contests from './pages/Contests/Contests';
 import Chat from './pages/Chat/Chat';
 import TasteBuddies from './pages/TasteBuddies/TasteBuddies';
 import Recipes from './pages/Recipes/Recipes';
+import Menu from './pages/Menu/Menu';
+import Memories from './pages/Memories/Memories';
+import Allergies from './pages/Allergies/Allergies';
 import AdminPanel from './pages/Admin/AdminPanel';
 import ProtectedRoute from './components/Auth/ProtectedRoute';
 import './App.css';
@@ -104,6 +107,21 @@ function App() {
                 <Route path="/recipes" element={
                   <ProtectedRoute>
                     <Recipes />
+                  </ProtectedRoute>
+                } />
+                <Route path="/memories" element={
+                  <ProtectedRoute>
+                    <Memories />
+                  </ProtectedRoute>
+                } />
+                <Route path="/allergies" element={
+                  <ProtectedRoute>
+                    <Allergies />
+                  </ProtectedRoute>
+                } />
+                <Route path="/menu" element={
+                  <ProtectedRoute>
+                    <Menu />
                   </ProtectedRoute>
                 } />
                 <Route path="/admin" element={
