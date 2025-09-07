@@ -144,20 +144,15 @@ const Register = () => {
                 />
               </Grid>
               <Grid item xs={12} sm={6}>
-                <FormControl fullWidth required>
-                  <InputLabel id="userType-label">Account Type</InputLabel>
-                  <Select
-                    labelId="userType-label"
-                    id="userType"
-                    name="userType"
-                    value={formData.userType}
-                    label="Account Type"
-                    onChange={handleChange}
-                  >
-                    <MenuItem value="foodie">Foodie</MenuItem>
-                    <MenuItem value="restaurant">Restaurant</MenuItem>
-                  </Select>
-                </FormControl>
+                <TextField
+                  fullWidth
+                  id="location"
+                  label="Location (City, State)"
+                  name="location"
+                  placeholder="e.g., New York, NY"
+                  value={formData.location || ''}
+                  onChange={handleChange}
+                />
               </Grid>
               <Grid item xs={12} sm={6}>
                 <TextField
@@ -206,6 +201,12 @@ const Register = () => {
                 Already have an account?{' '}
                 <Link component={RouterLink} to="/login" variant="body2">
                   Sign in here
+                </Link>
+              </Typography>
+              <Typography variant="body2" sx={{ mt: 1 }}>
+                Own a restaurant?{' '}
+                <Link component={RouterLink} to="/restaurant-signup" variant="body2">
+                  Create restaurant account
                 </Link>
               </Typography>
             </Box>

@@ -88,23 +88,33 @@ router.post('/', authMiddleware, async (req, res) => {
       user: req.user.id
     };
 
+    // Ensure phone field is not empty
+    if (!bookingData.contactInfo?.phone || bookingData.contactInfo.phone.trim() === '') {
+      const user = await User.findById(req.user.id);
+      bookingData.contactInfo = {
+        ...bookingData.contactInfo,
+        phone: user.phone || 'Not provided'
+      };
+    }
+
     // Check for allergy information and add alerts
     const user = await User.findById(req.user.id);
-    if (user.allergies.length > 0) {
+    if (user.allergies && user.allergies.length > 0) {
       bookingData.allergyInfo = [{
         guestName: user.name,
         allergies: user.allergies,
-        dietaryRestrictions: user.dietaryPreferences
+        dietaryRestrictions: user.dietaryPreferences || []
       }];
     }
 
     const booking = new Booking(bookingData);
     await booking.save();
     
-    await booking.populate('restaurant', 'name address contact');
+    await booking.populate('restaurant', 'name address contact profilePicture');
     res.status(201).json({ booking });
   } catch (error) {
-    res.status(500).json({ message: 'Error creating booking', error });
+    console.error('Booking creation error:', error);
+    res.status(500).json({ message: 'Error creating booking', error: error.message });
   }
 });
 
@@ -117,7 +127,7 @@ router.get('/my-bookings', authMiddleware, async (req, res) => {
     if (status) query.status = status;
 
     const bookings = await Booking.find(query)
-      .populate('restaurant', 'name address contact images')
+      .populate('restaurant', 'name address contact profilePicture')
       .sort({ 'bookingDetails.date': -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit);
@@ -133,7 +143,7 @@ router.get('/:id', authMiddleware, async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id)
       .populate('user', 'name email phone')
-      .populate('restaurant', 'name address contact menu');
+      .populate('restaurant', 'name address contact profilePicture');
 
     if (!booking) {
       return res.status(404).json({ message: 'Booking not found' });

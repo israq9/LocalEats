@@ -7,6 +7,13 @@ const UserSchema = new mongoose.Schema({
   password: { type: String, required: true },
   userType: { type: String, enum: ['foodie', 'restaurant', 'admin'], default: 'foodie' },
   
+  // Role approval system
+  requestedRole: { type: String, enum: ['foodie', 'restaurant', 'admin'] },
+  roleApproved: { type: Boolean, default: true }, // true for foodie, false for others until approved
+  roleApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  roleApprovedAt: { type: Date },
+  roleRejectionReason: { type: String },
+  
   // Profile Features
   bio: { type: String, maxlength: 500 },
   profilePicture: { type: String },
@@ -113,7 +120,13 @@ const UserSchema = new mongoose.Schema({
   // Account status
   isActive: { type: Boolean, default: true },
   lastActive: { type: Date, default: Date.now },
-  accountStatus: { type: String, enum: ['active', 'suspended', 'banned'], default: 'active' }
+  accountStatus: { type: String, enum: ['active', 'suspended', 'banned'], default: 'active' },
+  
+  // Suspension details
+  suspensionReason: { type: String },
+  suspendedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  suspendedAt: { type: Date },
+  reactivationDate: { type: Date }
 }, { timestamps: true });
 
 const User = mongoose.model('User', UserSchema);

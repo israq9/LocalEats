@@ -8,6 +8,7 @@ import Navbar from './components/Layout/Navbar';
 import Home from './pages/Home';
 import Login from './pages/Auth/Login';
 import Register from './pages/Auth/Register';
+import RestaurantSignup from './pages/Auth/RestaurantSignup';
 import Profile from './pages/Profile/Profile';
 import Feed from './pages/Feed/Feed';
 import Restaurants from './pages/Restaurants/Restaurants';
@@ -68,6 +69,7 @@ function App() {
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
+                <Route path="/restaurant-signup" element={<RestaurantSignup />} />
                 <Route path="/feed" element={
                   <ProtectedRoute>
                     <Feed />

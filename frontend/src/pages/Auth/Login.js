@@ -9,6 +9,8 @@ import {
   Alert,
   Link,
   Divider,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -20,6 +22,7 @@ const Login = () => {
     email: '',
     password: '',
   });
+  const [accountType, setAccountType] = useState('user');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -30,12 +33,18 @@ const Login = () => {
     });
   };
 
+  const handleAccountTypeChange = (event, newAccountType) => {
+    if (newAccountType !== null) {
+      setAccountType(newAccountType);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
 
-    const result = await login(formData.email, formData.password);
+    const result = await login(formData.email, formData.password, accountType);
     
     if (result.success) {
       navigate('/feed');
@@ -71,6 +80,22 @@ const Login = () => {
           )}
 
           <Box component="form" onSubmit={handleSubmit} sx={{ mt: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3 }}>
+              <ToggleButtonGroup
+                value={accountType}
+                exclusive
+                onChange={handleAccountTypeChange}
+                aria-label="account type"
+              >
+                <ToggleButton value="user" aria-label="user account">
+                  Food Lover
+                </ToggleButton>
+                <ToggleButton value="restaurant" aria-label="restaurant account">
+                  Restaurant
+                </ToggleButton>
+              </ToggleButtonGroup>
+            </Box>
+
             <TextField
               margin="normal"
               required
@@ -114,10 +139,24 @@ const Login = () => {
             <Box textAlign="center">
               <Typography variant="body2">
                 Don't have an account?{' '}
-                <Link component={RouterLink} to="/register" variant="body2">
-                  Sign up here
-                </Link>
+                {accountType === 'restaurant' ? (
+                  <Link component={RouterLink} to="/restaurant-signup" variant="body2">
+                    Create restaurant account
+                  </Link>
+                ) : (
+                  <Link component={RouterLink} to="/register" variant="body2">
+                    Sign up as food lover
+                  </Link>
+                )}
               </Typography>
+              {accountType === 'user' && (
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  Own a restaurant?{' '}
+                  <Link component={RouterLink} to="/restaurant-signup" variant="body2">
+                    Join as a restaurant
+                  </Link>
+                </Typography>
+              )}
             </Box>
           </Box>
         </Paper>

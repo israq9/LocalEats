@@ -58,17 +58,20 @@ const AdminPanel = () => {
 
   const fetchData = async () => {
     try {
+      const token = localStorage.getItem('token');
+      const headers = { Authorization: `Bearer ${token}` };
+
       const [usersRes, restaurantsRes, reportsRes, statsRes] = await Promise.all([
-        axios.get('http://localhost:5001/api/admin/users'),
-        axios.get('http://localhost:5001/api/admin/restaurants'),
-        axios.get('http://localhost:5001/api/admin/reports'),
-        axios.get('http://localhost:5001/api/admin/stats'),
+        axios.get('http://localhost:5001/api/admin/users', { headers }),
+        axios.get('http://localhost:5001/api/admin/restaurants', { headers }),
+        axios.get('http://localhost:5001/api/admin/reports', { headers }).catch(() => ({ data: { reports: [] } })),
+        axios.get('http://localhost:5001/api/admin/stats', { headers }).catch(() => ({ data: { stats: {} } })),
       ]);
 
-      setUsers(usersRes.data.users);
-      setRestaurants(restaurantsRes.data.restaurants);
-      setReports(reportsRes.data.reports);
-      setStats(statsRes.data.stats);
+      setUsers(usersRes.data.users || []);
+      setRestaurants(restaurantsRes.data.restaurants || []);
+      setReports(reportsRes.data.reports || []);
+      setStats(statsRes.data.stats || {});
     } catch (error) {
       console.error('Error fetching admin data:', error);
     } finally {
@@ -78,11 +81,14 @@ const AdminPanel = () => {
 
   const handleVerifyUser = async (userId, isInfluencer = false) => {
     try {
+      const token = localStorage.getItem('token');
+      const headers = { Authorization: `Bearer ${token}` };
+      
       await axios.post(`http://localhost:5001/api/admin/verify-user`, {
         userId,
         isInfluencer,
         verifiedBy: user._id,
-      });
+      }, { headers });
       
       setUsers(users.map(u => 
         u._id === userId 
@@ -98,7 +104,10 @@ const AdminPanel = () => {
 
   const handleSuspendUser = async (userId) => {
     try {
-      await axios.post(`http://localhost:5001/api/admin/suspend-user`, { userId });
+      const token = localStorage.getItem('token');
+      const headers = { Authorization: `Bearer ${token}` };
+      
+      await axios.post(`http://localhost:5001/api/admin/suspend-user`, { userId }, { headers });
       setUsers(users.map(u => 
         u._id === userId 
           ? { ...u, accountStatus: 'suspended' }

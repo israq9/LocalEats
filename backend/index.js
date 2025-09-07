@@ -151,6 +151,8 @@ io.on('connection', (socket) => {
 
 // Import route files
 const authRoutes = require('./routes/auth');
+const restaurantAuthRoutes = require('./routes/restaurantAuth');
+const adminRoutes = require('./routes/admin');
 const postRoutes = require('./routes/posts');
 const restaurantRoutes = require('./routes/restaurants');
 const bookingRoutes = require('./routes/bookings');
@@ -161,9 +163,12 @@ const contestRoutes = require('./routes/contests');
 const memoryRoutes = require('./routes/memories');
 const userRoutes = require('./routes/users');
 const allergyRoutes = require('./routes/allergies');
+const feedRoutes = require('./routes/feed');
 
 // Use routes
 app.use('/api/auth', authRoutes);
+app.use('/api/restaurant-auth', restaurantAuthRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/restaurants', restaurantRoutes);
 app.use('/api/bookings', bookingRoutes);
@@ -174,6 +179,7 @@ app.use('/api/contests', contestRoutes);
 app.use('/api/memories', memoryRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/allergies', allergyRoutes);
+app.use('/api/feed', feedRoutes);
 
 // Server Setup
 const PORT = process.env.PORT || 5001;

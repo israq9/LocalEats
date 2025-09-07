@@ -58,7 +58,12 @@ router.put('/owner/me/menu', authMiddleware, requireRestaurant, async (req, res)
 router.get('/', async (req, res) => {
   try {
     const { cuisine, location, priceRange, rating, allergyFriendly } = req.query;
-    let query = {};
+    let query = {
+      // Only show verified and active restaurants for booking
+      isVerified: true,
+      accountStatus: 'active',
+      isActive: true
+    };
 
     if (cuisine) query.cuisine = { $in: cuisine.split(',') };
     if (location) query['address.city'] = new RegExp(location, 'i');
@@ -72,7 +77,6 @@ router.get('/', async (req, res) => {
     }
 
     const restaurants = await Restaurant.find(query)
-      .populate('owner', 'name')
       .sort({ rating: -1 });
 
     res.json(restaurants);
@@ -216,6 +220,24 @@ router.get('/:id/safe-menu', async (req, res) => {
     res.json(safeMenu);
   } catch (error) {
     res.status(500).json({ message: 'Error fetching safe menu', error });
+  }
+});
+
+// Development endpoint - Get all restaurants (including unverified)
+router.get('/all', async (req, res) => {
+  try {
+    const restaurants = await Restaurant.find({})
+      .populate('owner', 'name')
+      .sort({ createdAt: -1 });
+
+    res.json({
+      restaurants,
+      count: restaurants.length,
+      verified: restaurants.filter(r => r.isVerified).length,
+      active: restaurants.filter(r => r.accountStatus === 'active').length
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Error fetching all restaurants', error });
   }
 });
 

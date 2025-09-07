@@ -11,6 +11,11 @@ import {
   IconButton,
   Divider,
   Chip,
+  Alert,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
 } from '@mui/material';
 import { Add, Delete } from '@mui/icons-material';
 import axios from 'axios';
@@ -28,11 +33,13 @@ const EmptyState = () => (
 );
 
 const Menu = () => {
-  const { isRestaurant } = useAuth();
+  const { user, isRestaurant } = useAuth();
   const [loading, setLoading] = useState(true);
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -91,10 +98,15 @@ const Menu = () => {
   const saveMenu = async () => {
     if (!isRestaurant) return;
     setSaving(true);
+    setError(null);
+    setSuccess(null);
+    
     try {
       await axios.put('http://localhost:5001/api/restaurants/owner/me/menu', { menu });
+      setSuccess('Menu saved successfully!');
+      setTimeout(() => setSuccess(null), 3000);
     } catch (e) {
-      // noop minimal error handling
+      setError(e.response?.data?.message || 'Failed to save menu. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -110,10 +122,22 @@ const Menu = () => {
         <Typography>Loading...</Typography>
       ) : isRestaurant ? (
         <Box>
+          {error && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {error}
+            </Alert>
+          )}
+          
+          {success && (
+            <Alert severity="success" sx={{ mb: 2 }}>
+              {success}
+            </Alert>
+          )}
+
           {!restaurant && (
-            <Typography color="text.secondary" sx={{ mb: 2 }}>
+            <Alert severity="info" sx={{ mb: 2 }}>
               You don't have a restaurant profile yet. Please create one to manage your menu.
-            </Typography>
+            </Alert>
           )}
 
           <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
@@ -174,12 +198,19 @@ const Menu = () => {
                           value={(item.dietaryTags || []).join(', ')}
                           onChange={(e) => updateListField(i, j, 'dietaryTags', e.target.value)}
                         />
-                        <TextField
-                          label="Spice Level"
-                          value={item.spiceLevel || ''}
-                          onChange={(e) => updateItem(i, j, 'spiceLevel', e.target.value)}
-                          placeholder="mild | medium | hot | extra-hot"
-                        />
+                        <FormControl fullWidth>
+                          <InputLabel>Spice Level</InputLabel>
+                          <Select
+                            value={item.spiceLevel || 'mild'}
+                            label="Spice Level"
+                            onChange={(e) => updateItem(i, j, 'spiceLevel', e.target.value)}
+                          >
+                            <MenuItem value="mild">Mild</MenuItem>
+                            <MenuItem value="medium">Medium</MenuItem>
+                            <MenuItem value="hot">Hot</MenuItem>
+                            <MenuItem value="extra-hot">Extra Hot</MenuItem>
+                          </Select>
+                        </FormControl>
                         <Box>
                           <IconButton color="error" onClick={() => removeItem(i, j)}>
                             <Delete />

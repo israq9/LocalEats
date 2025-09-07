@@ -21,12 +21,19 @@ router.post('/register', async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
+    // Determine role approval status
+    const requestedRole = userType || 'foodie';
+    const roleApproved = requestedRole === 'foodie'; // Foodie role is auto-approved
+    const actualUserType = roleApproved ? requestedRole : 'foodie'; // Default to foodie until approved
+
     // Create new user
     const user = new User({
       name,
       email,
       password: hashedPassword,
-      userType: userType || 'foodie',
+      userType: actualUserType,
+      requestedRole: requestedRole,
+      roleApproved: roleApproved,
       bio,
       phone,
       location: location ? {
@@ -42,14 +49,22 @@ router.post('/register', async (req, res) => {
     const payload = { id: user._id, userType: user.userType };
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '7d' });
 
+    // Prepare response message
+    let message = 'Account created successfully';
+    if (!roleApproved) {
+      message = 'Account created successfully. Your role request is pending admin approval.';
+    }
+
     res.status(201).json({
-      message: 'Account created successfully',
+      message,
       token,
       user: {
         _id: user._id,
         name: user.name,
         email: user.email,
         userType: user.userType,
+        requestedRole: user.requestedRole,
+        roleApproved: user.roleApproved,
         isInfluencer: user.isInfluencer,
         verified: user.verified
       }

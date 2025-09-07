@@ -30,8 +30,14 @@ export const AuthProvider = ({ children }) => {
     const checkAuth = async () => {
       if (token) {
         try {
-          const response = await axios.get('http://localhost:5001/api/auth/me');
-          setUser(response.data.user);
+          const accountType = localStorage.getItem('accountType') || 'user';
+          const endpoint = accountType === 'restaurant' 
+            ? 'http://localhost:5001/api/restaurant-auth/me'
+            : 'http://localhost:5001/api/auth/me';
+            
+          const response = await axios.get(endpoint);
+          const userData = accountType === 'restaurant' ? response.data.restaurant : response.data.user;
+          setUser({ ...userData, accountType });
         } catch (error) {
           console.error('Auth check failed:', error);
           logout();
@@ -43,18 +49,24 @@ export const AuthProvider = ({ children }) => {
     checkAuth();
   }, [token]);
 
-  const login = async (email, password) => {
+  const login = async (email, password, accountType = 'user') => {
     try {
-      const response = await axios.post('http://localhost:5001/api/auth/login', {
+      const endpoint = accountType === 'restaurant' 
+        ? 'http://localhost:5001/api/restaurant-auth/login'
+        : 'http://localhost:5001/api/auth/login';
+        
+      const response = await axios.post(endpoint, {
         email,
         password,
       });
 
-      const { token: newToken, user: userData } = response.data;
+      const { token: newToken } = response.data;
+      const userData = accountType === 'restaurant' ? response.data.restaurant : response.data.user;
       
       localStorage.setItem('token', newToken);
+      localStorage.setItem('accountType', accountType);
       setToken(newToken);
-      setUser(userData);
+      setUser({ ...userData, accountType });
       
       return { success: true };
     } catch (error) {
@@ -72,8 +84,9 @@ export const AuthProvider = ({ children }) => {
       const { token: newToken, user: newUser } = response.data;
       
       localStorage.setItem('token', newToken);
+      localStorage.setItem('accountType', 'user');
       setToken(newToken);
-      setUser(newUser);
+      setUser({ ...newUser, accountType: 'user' });
       
       return { success: true };
     } catch (error) {
@@ -84,8 +97,29 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const registerRestaurant = async (restaurantData) => {
+    try {
+      const response = await axios.post('http://localhost:5001/api/restaurant-auth/register', restaurantData);
+      
+      const { token: newToken, restaurant: newRestaurant } = response.data;
+      
+      localStorage.setItem('token', newToken);
+      localStorage.setItem('accountType', 'restaurant');
+      setToken(newToken);
+      setUser({ ...newRestaurant, accountType: 'restaurant' });
+      
+      return { success: true, message: response.data.message };
+    } catch (error) {
+      return { 
+        success: false, 
+        error: error.response?.data?.message || 'Restaurant registration failed' 
+      };
+    }
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
+    localStorage.removeItem('accountType');
     setToken(null);
     setUser(null);
     delete axios.defaults.headers.common['Authorization'];
@@ -101,11 +135,12 @@ export const AuthProvider = ({ children }) => {
     loading,
     login,
     register,
+    registerRestaurant,
     logout,
     updateUser,
     isAuthenticated: !!user,
     isAdmin: user?.userType === 'admin',
-    isRestaurant: user?.userType === 'restaurant',
+    isRestaurant: user?.accountType === 'restaurant',
     isFoodie: user?.userType === 'foodie',
     isInfluencer: user?.isInfluencer || false,
   };

@@ -2,9 +2,16 @@
 const mongoose = require('mongoose');
 
 const RestaurantSchema = new mongoose.Schema({
+  // Authentication fields
+  email: { type: String, required: true, unique: true },
+  password: { type: String, required: true },
+  
+  // Basic restaurant information
   name: { type: String, required: true },
   description: { type: String },
   cuisine: [{ type: String }],
+  
+  // Address information
   address: {
     street: { type: String, required: true },
     city: { type: String, required: true },
@@ -15,14 +22,35 @@ const RestaurantSchema = new mongoose.Schema({
       lng: { type: Number }
     }
   },
+  
+  // Contact information
   contact: {
-    phone: { type: String },
-    email: { type: String },
+    phone: { type: String, required: true },
+    email: { type: String }, // Public contact email (can be different from login email)
     website: { type: String }
   },
+  
+  // Restaurant details
   images: [{ type: String }],
+  profilePicture: { type: String },
+  coverPhoto: { type: String },
   rating: { type: Number, min: 0, max: 5, default: 0 },
   priceRange: { type: String, enum: ['$', '$$', '$$$', '$$$$'] },
+  
+  // Operating hours
+  openHours: {
+    monday: { open: String, close: String, closed: { type: Boolean, default: false } },
+    tuesday: { open: String, close: String, closed: { type: Boolean, default: false } },
+    wednesday: { open: String, close: String, closed: { type: Boolean, default: false } },
+    thursday: { open: String, close: String, closed: { type: Boolean, default: false } },
+    friday: { open: String, close: String, closed: { type: Boolean, default: false } },
+    saturday: { open: String, close: String, closed: { type: Boolean, default: false } },
+    sunday: { open: String, close: String, closed: { type: Boolean, default: false } }
+  },
+  
+  // Restaurant features
+  capacity: { type: Number },
+  amenities: [{ type: String }],
   
   // Booking Features
   acceptsReservations: { type: Boolean, default: true },
@@ -60,8 +88,35 @@ const RestaurantSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
   }],
   
-  owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  isVerified: { type: Boolean, default: false }
+  // Verification and status
+  isVerified: { type: Boolean, default: false },
+  verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  verificationDate: { type: Date },
+  accountStatus: { type: String, enum: ['active', 'suspended', 'banned', 'pending'], default: 'pending' },
+  
+  // Account management
+  isActive: { type: Boolean, default: true },
+  lastActive: { type: Date, default: Date.now },
+  
+  // Suspension details
+  suspensionReason: { type: String },
+  suspendedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  suspendedAt: { type: Date },
+  reactivationDate: { type: Date },
+  
+  // Stats
+  stats: {
+    totalBookings: { type: Number, default: 0 },
+    totalReviews: { type: Number, default: 0 },
+    averageRating: { type: Number, default: 0 }
+  },
+  
+  // Notification settings
+  notificationSettings: {
+    bookingAlerts: { type: Boolean, default: true },
+    reviewAlerts: { type: Boolean, default: true },
+    promotionalEmails: { type: Boolean, default: true }
+  }
 }, { timestamps: true });
 
 const Restaurant = mongoose.model('Restaurant', RestaurantSchema);

@@ -62,6 +62,8 @@ const Bookings = () => {
   });
   const [activeStep, setActiveStep] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const steps = ['Select Restaurant', 'Choose Date & Time', 'Party Details', 'Confirm'];
 
@@ -89,30 +91,57 @@ const Bookings = () => {
 
   const fetchRestaurants = async () => {
     try {
-      const response = await axios.get('http://localhost:5001/api/users/restaurants');
-      setRestaurants(response.data.restaurants);
+      console.log('Fetching restaurants from API...');
+      const response = await axios.get('http://localhost:5001/api/restaurants');
+      console.log('Restaurant API response:', response.data);
+      console.log('Number of restaurants:', response.data.length);
+      setRestaurants(response.data);
     } catch (error) {
       console.error('Error fetching restaurants:', error);
+      console.error('Error details:', error.response?.data);
     }
   };
 
   const handleBookingSubmit = async () => {
+    setSubmitting(true);
+    setError(null);
+    
     try {
+      // Ensure consistent date/time formatting
+      let formattedDate;
+      let formattedTime;
+
+      if (typeof bookingForm.date === 'string') {
+        formattedDate = new Date(bookingForm.date);
+      } else if (bookingForm.date && bookingForm.date.toDate) {
+        formattedDate = bookingForm.date.toDate();
+      } else {
+        formattedDate = new Date(bookingForm.date);
+      }
+
+      if (typeof bookingForm.time === 'string') {
+        formattedTime = bookingForm.time;
+      } else if (bookingForm.time && bookingForm.time.format) {
+        formattedTime = bookingForm.time.format('HH:mm');
+      } else {
+        formattedTime = bookingForm.time;
+      }
+
       const bookingData = {
         restaurant: bookingForm.restaurant,
         bookingDetails: {
-          date: bookingForm.date.toDate(),
-          time: bookingForm.time.format('HH:mm'),
-          partySize: bookingForm.partySize,
+          date: formattedDate,
+          time: formattedTime,
+          partySize: parseInt(bookingForm.partySize),
           occasion: bookingForm.occasion,
           specialRequests: bookingForm.specialRequests,
         },
         contactInfo: {
           name: user.name,
-          phone: user.phone || '',
+          phone: user.phone || 'Not provided',
           email: user.email,
         },
-        allergyInfo: bookingForm.allergyInfo,
+        allergyInfo: bookingForm.allergyInfo || [],
       };
 
       const response = await axios.post('http://localhost:5001/api/bookings', bookingData);
@@ -122,6 +151,10 @@ const Bookings = () => {
       resetBookingForm();
     } catch (error) {
       console.error('Error creating booking:', error);
+      const errorMessage = error.response?.data?.message || 'Failed to create booking. Please try again.';
+      setError(errorMessage);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -135,6 +168,8 @@ const Bookings = () => {
       specialRequests: '',
       allergyInfo: [],
     });
+    setError(null);
+    setSubmitting(false);
   };
 
   const handleCancelBooking = async (bookingId) => {
@@ -250,16 +285,25 @@ const Bookings = () => {
                 setSelectedRestaurant(restaurants.find(r => r._id === e.target.value));
               }}
             >
-              {restaurants.map((restaurant) => (
-                <MenuItem key={restaurant._id} value={restaurant._id}>
-                  <Box display="flex" alignItems="center" gap={2}>
-                    <Avatar src={restaurant.profilePicture} sx={{ width: 24, height: 24 }}>
-                      <Restaurant />
-                    </Avatar>
-                    {restaurant.name}
-                  </Box>
+              {restaurants.length === 0 ? (
+                <MenuItem disabled>
+                  No restaurants available
                 </MenuItem>
-              ))}
+              ) : (
+                restaurants.map((restaurant) => {
+                  console.log('Rendering restaurant:', restaurant.name, restaurant._id);
+                  return (
+                    <MenuItem key={restaurant._id} value={restaurant._id}>
+                      <Box display="flex" alignItems="center" gap={2}>
+                        <Avatar src={restaurant.profilePicture} sx={{ width: 24, height: 24 }}>
+                          <Restaurant />
+                        </Avatar>
+                        {restaurant.name}
+                      </Box>
+                    </MenuItem>
+                  );
+                })
+              )}
             </Select>
           </FormControl>
         );
@@ -271,7 +315,7 @@ const Bookings = () => {
                 <TextField
                   label="Date"
                   type="date"
-                  value={bookingForm.date}
+                  value={typeof bookingForm.date === 'string' ? bookingForm.date : bookingForm.date.format('YYYY-MM-DD')}
                   onChange={(e) => setBookingForm({...bookingForm, date: e.target.value})}
                   fullWidth
                   InputLabelProps={{ shrink: true }}
@@ -281,7 +325,7 @@ const Bookings = () => {
                 <TextField
                   label="Time"
                   type="time"
-                  value={bookingForm.time}
+                  value={typeof bookingForm.time === 'string' ? bookingForm.time : bookingForm.time.format('HH:mm')}
                   onChange={(e) => setBookingForm({ ...bookingForm, time: e.target.value })}
                   fullWidth
                   InputLabelProps={{ shrink: true }}
@@ -346,7 +390,7 @@ const Bookings = () => {
                 <strong>Restaurant:</strong> {selectedRestaurant?.name}
               </Typography>
               <Typography variant="body1" gutterBottom>
-                <strong>Date & Time:</strong> {bookingForm.date.format('MMM DD, YYYY')} at {bookingForm.time.format('HH:mm')}
+                <strong>Date & Time:</strong> {typeof bookingForm.date === 'string' ? dayjs(bookingForm.date).format('MMM DD, YYYY') : bookingForm.date.format('MMM DD, YYYY')} at {typeof bookingForm.time === 'string' ? bookingForm.time : bookingForm.time.format('HH:mm')}
               </Typography>
               <Typography variant="body1" gutterBottom>
                 <strong>Party Size:</strong> {bookingForm.partySize} guests
@@ -440,6 +484,12 @@ const Bookings = () => {
             ))}
           </Stepper>
 
+          {error && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {error}
+            </Alert>
+          )}
+
           <Box sx={{ mt: 2 }}>
             {renderBookingStep()}
           </Box>
@@ -464,8 +514,9 @@ const Bookings = () => {
             <Button
               variant="contained"
               onClick={handleBookingSubmit}
+              disabled={submitting}
             >
-              Confirm Booking
+              {submitting ? 'Creating Booking...' : 'Confirm Booking'}
             </Button>
           ) : (
             <Button
