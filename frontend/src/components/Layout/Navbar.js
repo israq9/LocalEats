@@ -80,8 +80,6 @@ const Navbar = () => {
     { text: 'Menu', icon: <MenuBook />, path: '/menu', auth: true },
     { text: 'Memories', icon: <Event />, path: '/memories', auth: true },
     { text: 'Allergies', icon: <Search />, path: '/allergies', auth: true },
-    // Taste Buddies only for non-restaurant users
-    ...(!isRestaurant ? [{ text: 'Taste Buddies', icon: <People />, path: '/taste-buddies', auth: true }] : []),
     { text: 'Recipes', icon: <MenuBook />, path: '/recipes', auth: true },
   ];
 

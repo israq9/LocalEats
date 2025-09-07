@@ -118,6 +118,25 @@ const AdminPanel = () => {
     }
   };
 
+  const handleVerifyRestaurant = async (restaurantId) => {
+    try {
+      const token = localStorage.getItem('token');
+      const headers = { Authorization: `Bearer ${token}` };
+      
+      await axios.post(`http://localhost:5001/api/admin/verify-restaurant`, {
+        restaurantId
+      }, { headers });
+      
+      setRestaurants(restaurants.map(r => 
+        r._id === restaurantId 
+          ? { ...r, restaurantDetails: { ...r.restaurantDetails, verified: true } }
+          : r
+      ));
+    } catch (error) {
+      console.error('Error verifying restaurant:', error);
+    }
+  };
+
   const StatsCard = ({ title, value, icon, color = 'primary' }) => (
     <Card>
       <CardContent>
@@ -272,14 +291,18 @@ const AdminPanel = () => {
                 {restaurant.location?.city || 'Not specified'}
               </TableCell>
               <TableCell>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  color="primary"
-                  onClick={() => handleVerifyUser(restaurant._id)}
-                >
-                  Verify
-                </Button>
+                {!restaurant.restaurantDetails?.verified ? (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    onClick={() => handleVerifyRestaurant(restaurant._id)}
+                  >
+                    Verify
+                  </Button>
+                ) : (
+                  <Chip label="Verified" color="success" size="small" />
+                )}
               </TableCell>
             </TableRow>
           ))}
